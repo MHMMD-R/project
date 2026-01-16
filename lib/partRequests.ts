@@ -1,0 +1,200 @@
+import { db } from '@/app/firebase';
+import {
+    addDoc,
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    onSnapshot,
+    orderBy,
+    query,
+    serverTimestamp,
+    updateDoc,
+    where,
+    Timestamp
+} from 'firebase/firestore';
+import { getVendorsByBrand, getUniversalVendors } from './vendors';
+import { createConversation } from './chat';
+import { sendPushNotification } from './notifications';
+
+export type PartRequestStatus = 'pending' | 'responded' | 'closed';
+
+export type PartRequest = {
+    id: string;
+    customerId: string;
+    customerName: string;
+    partName: string;
+    brandId: string;
+    brandName: string;
+    countries: string[];
+    notes: string;
+    imageUrl?: string;
+    status: PartRequestStatus;
+    createdAt: number;
+    expiresAt?: number; // Optional 24h expiry
+};
+
+/**
+ * Create a new part request and automatically route it to matching vendors
+ */
+export async function createPartRequest(data: {
+    customerId: string;
+    customerName: string;
+    partName: string;
+    brandId: string;
+    brandName: string;
+    countries: string[];
+    notes: string;
+    imageUrl?: string;
+}): Promise<{ requestId: string; matchedVendorsCount: number }> {
+    // Create the request
+    const requestRef = await addDoc(collection(db, 'partRequests'), {
+        ...data,
+        imageUrl: data.imageUrl || null, // Fix: Firestore doesn't accept undefined
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+    });
+
+    // Find matching vendors
+    const matchingVendors = await getVendorsByBrand(data.brandId);
+    const universalVendors = await getUniversalVendors();
+
+    // Merge and deduplicate (Universal vendors also get the request)
+    const allVendors = [...matchingVendors];
+    for (const uni of universalVendors) {
+        if (!allVendors.find(v => v.uid === uni.uid)) {
+            allVendors.push(uni);
+        }
+    }
+
+    // Create a conversation with each matching vendor
+    for (const vendor of allVendors) {
+        await createConversation({
+            customerId: data.customerId,
+            customerName: data.customerName,
+            vendorId: vendor.uid,
+            vendorName: vendor.name,
+            partRequestId: requestRef.id,
+            partRequestSummary: `${data.partName} - ${data.brandName}`,
+        });
+
+        // Send Push Notification
+        if (vendor.pushToken) {
+            await sendPushNotification(
+                vendor.pushToken,
+                'طلب جديد',
+                `طلب ${data.partName} لسيارة ${data.brandName}`,
+                { requestId: requestRef.id }
+            );
+        }
+    }
+
+    return {
+        requestId: requestRef.id,
+        matchedVendorsCount: allVendors.length,
+    };
+}
+
+/**
+ * Subscribe to part requests for a specific vendor (based on their specialized brands)
+ */
+export function subscribeToVendorRequests(
+    vendorBrands: string[],
+    callback: (requests: PartRequest[]) => void
+) {
+    if (vendorBrands.length === 0) {
+        callback([]);
+        return () => { };
+    }
+
+    // Listen to requests matching any of the vendor's brands
+    const q = query(
+        collection(db, 'partRequests'),
+        where('brandId', 'in', vendorBrands.slice(0, 10)), // Firestore limit
+        orderBy('createdAt', 'desc')
+    );
+
+    return onSnapshot(q, (snap) => {
+        const requests: PartRequest[] = snap.docs.map(d => ({
+            id: d.id,
+            ...d.data(),
+            createdAt: d.data().createdAt?.toMillis?.() || Date.now(),
+            expiresAt: d.data().expiresAt?.toMillis?.(),
+        } as PartRequest));
+        callback(requests);
+    });
+}
+
+/**
+ * Subscribe to a customer's own part requests
+ */
+export function subscribeToCustomerRequests(
+    customerId: string,
+    callback: (requests: PartRequest[]) => void
+) {
+    const q = query(
+        collection(db, 'partRequests'),
+        where('customerId', '==', customerId),
+        orderBy('createdAt', 'desc')
+    );
+
+    return onSnapshot(q, (snap) => {
+        const requests: PartRequest[] = snap.docs.map(d => ({
+            id: d.id,
+            ...d.data(),
+            createdAt: d.data().createdAt?.toMillis?.() || Date.now(),
+            expiresAt: d.data().expiresAt?.toMillis?.(),
+        } as PartRequest));
+        callback(requests);
+    });
+}
+
+/**
+ * Subscribe to ALL part requests (for Universal Vendors)
+ */
+export function subscribeToAllRequests(
+    callback: (requests: PartRequest[]) => void
+) {
+    const q = query(
+        collection(db, 'partRequests'),
+        orderBy('createdAt', 'desc')
+    );
+
+    return onSnapshot(q, (snap) => {
+        const requests: PartRequest[] = snap.docs.map(d => ({
+            id: d.id,
+            ...d.data(),
+            createdAt: d.data().createdAt?.toMillis?.() || Date.now(),
+            expiresAt: d.data().expiresAt?.toMillis?.(),
+        } as PartRequest));
+        callback(requests);
+    });
+}
+
+/**
+ * Update the status of a part request
+ */
+export async function updateRequestStatus(
+    requestId: string,
+    status: PartRequestStatus
+): Promise<void> {
+    const ref = doc(db, 'partRequests', requestId);
+    await updateDoc(ref, { status });
+}
+
+/**
+ * Get a single part request by ID
+ */
+export async function getPartRequest(requestId: string): Promise<PartRequest | null> {
+    const ref = doc(db, 'partRequests', requestId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+        id: snap.id,
+        ...data,
+        createdAt: data.createdAt?.toMillis?.() || Date.now(),
+        expiresAt: data.expiresAt?.toMillis?.(),
+    } as PartRequest;
+}
