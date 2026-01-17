@@ -4,6 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Bell, MessageCircle, User, Wrench, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { auth } from '@/app/firebase';
 import { useEffect } from 'react';
@@ -12,6 +13,7 @@ import { saveCustomerProfile } from '@/lib/customers';
 
 export default function CustomerHomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const user = auth.currentUser;
   const customerName = (params as any).name || user?.displayName || 'زبون';
@@ -46,7 +48,7 @@ export default function CustomerHomeScreen() {
         colors={[Colors.primary, '#2a2a2a']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.headerGradient}
+        style={[styles.headerGradient, { paddingTop: insets.top + 20 }]}
       >
         <View style={styles.headerContent}>
           <View>
@@ -131,7 +133,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   headerGradient: {
-    paddingTop: 60,
     paddingBottom: 24,
     paddingHorizontal: 20,
   },
@@ -253,5 +254,3 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
 });
-
-

@@ -4,11 +4,13 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Send, User } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { ChatMessage, subscribeToConversation, sendMessage, markConversationRead, subscribeToRoom, sendToRoom } from '@/lib/chat';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { auth } from '@/app/firebase';
 
 export default function VendorChatScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
 
   const user = auth.currentUser;
@@ -87,9 +89,9 @@ export default function VendorChatScreen() {
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
           <ArrowLeft size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
@@ -140,7 +142,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   header: {
-    paddingTop: Platform.OS === 'android' ? 56 : 60,
     paddingBottom: 12,
     paddingHorizontal: 16,
     flexDirection: 'row-reverse',

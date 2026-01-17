@@ -5,20 +5,30 @@ import { ArrowLeft, MessageCircle, User } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { Conversation, subscribeToVendorConversations } from '@/lib/chat';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { auth } from '@/app/firebase';
 
 export default function VendorConversationsScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const userId = auth.currentUser?.uid || 'guest';
-        const unsub = subscribeToVendorConversations(userId, (convos) => {
-            setConversations(convos);
-            setLoading(false);
+        const unsubscribeAuth = auth.onAuthStateChanged((user) => {
+            if (user) {
+                const unsub = subscribeToVendorConversations(user.uid, (convos) => {
+                    setConversations(convos);
+                    setLoading(false);
+                });
+                return () => unsub();
+            } else {
+                setConversations([]);
+                setLoading(false);
+            }
         });
-        return () => unsub();
+
+        return () => unsubscribeAuth();
     }, []);
 
     const formatTime = (timestamp: number) => {
@@ -80,7 +90,7 @@ export default function VendorConversationsScreen() {
 
     return (
         <View style={styles.container}>
-            <View style={styles.header}>
+            <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
                 <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
                     <ArrowLeft size={22} color={Colors.textPrimary} />
                 </TouchableOpacity>
@@ -106,7 +116,6 @@ const styles = StyleSheet.create({
         backgroundColor: Colors.background,
     },
     header: {
-        paddingTop: Platform.OS === 'android' ? 56 : 60,
         paddingBottom: 16,
         paddingHorizontal: 16,
         flexDirection: 'row-reverse',

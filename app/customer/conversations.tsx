@@ -13,12 +13,20 @@ export default function CustomerConversationsScreen() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const userId = auth.currentUser?.uid || 'guest';
-        const unsub = subscribeToCustomerConversations(userId, (convos) => {
-            setConversations(convos);
-            setLoading(false);
+        const unsubscribeAuth = auth.onAuthStateChanged((user) => {
+            if (user) {
+                const unsub = subscribeToCustomerConversations(user.uid, (convos) => {
+                    setConversations(convos);
+                    setLoading(false);
+                });
+                return () => unsub();
+            } else {
+                setConversations([]);
+                setLoading(false);
+            }
         });
-        return () => unsub();
+
+        return () => unsubscribeAuth();
     }, []);
 
     const formatTime = (timestamp: number) => {

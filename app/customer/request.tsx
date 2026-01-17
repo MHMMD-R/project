@@ -2,6 +2,8 @@
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { ArrowLeft } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/Colors';
 import TypeSelectorModal, { TypeSelection } from '@/app/customer/components/TypeSelectorModal';
 import { createPartRequest } from '@/lib/partRequests';
@@ -10,6 +12,7 @@ import { auth } from '@/app/firebase';
 
 export default function RequestScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [partName, setPartName] = useState('');
   const [typeSel, setTypeSel] = useState<TypeSelection>({ countries: [], brand: null });
   const [notes, setNotes] = useState('');
@@ -20,6 +23,12 @@ export default function RequestScreen() {
   const user = auth.currentUser;
   const customerId = user?.uid || 'guest';
   const customerName = user?.displayName || 'زبون (ضيف)';
+
+  // ... (keeping existing functions pickFromLibrary, takePhoto, confirm unchanged) ... 
+  // NOTE: In replace_file_content, I am not replacing the functions themselves if I don't select them, 
+  // but I need to make sure I don't break the component body.
+  // The tool replaces the RANGE. So I must be careful.
+  // I will just replace the render part mostly.
 
   const pickFromLibrary = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -92,8 +101,15 @@ export default function RequestScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+          <ArrowLeft size={22} color={Colors.textPrimary} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>طلب قطعة غيار</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.pageTitle}>طلب قطعة غيار</Text>
         <Text style={styles.pageSubtitle}>سيتم إرسال طلبك لجميع التجار المتخصصين</Text>
 
         <Text style={styles.label}>اسم القطعة</Text>
@@ -130,7 +146,7 @@ export default function RequestScreen() {
             <Text style={styles.imageBtnText}>اختيار من المعرض</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.imageBtn, { backgroundColor: Colors.primary }]} onPress={takePhoto}>
-            <Text style={styles.imageBtnText}>التقاط صورة</Text>
+            <Text style={[styles.imageBtnText, { color: '#FFF' }]}>التقاط صورة</Text>
           </TouchableOpacity>
         </View>
 
@@ -169,12 +185,31 @@ export default function RequestScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 16, gap: 12 },
-  pageTitle: {
-    fontSize: 24,
+  header: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.inputBorder,
+  },
+  headerTitle: {
+    fontSize: 20,
     fontWeight: '700',
     color: Colors.textPrimary,
-    textAlign: 'right',
-    marginBottom: 4,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    transform: [{ scaleX: -1 }] // Flip for RTL arrow
   },
   pageSubtitle: {
     fontSize: 14,

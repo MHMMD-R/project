@@ -357,23 +357,15 @@ export async function sendMessage(
       console.log(`[DEBUG] Sending msg. Role: ${senderRole}. ConvID: ${conversationId}`);
 
       if (senderRole === 'customer') {
-        // Send to Vendor: try cache first
-        recipientToken = convData.vendorPushToken;
-
-        if (!recipientToken) {
-          console.log(`[DEBUG] Cache miss. Fetching Vendor Profile for ${convData.vendorId}...`);
-          const vendor = await getVendorProfile(convData.vendorId);
-          recipientToken = vendor?.pushToken;
-        }
+        // Force fetch fresh profile to ensure token is valid
+        console.log(`[DEBUG] Fetching fresh Vendor Profile for ${convData.vendorId}...`);
+        const vendor = await getVendorProfile(convData.vendorId);
+        recipientToken = vendor?.pushToken;
       } else {
-        // Send to Customer: try cache first
-        recipientToken = convData.customerPushToken;
-
-        if (!recipientToken) {
-          console.log(`[DEBUG] Cache miss. Fetching Customer Profile for ${convData.customerId}...`);
-          const customer = await getCustomerProfile(convData.customerId);
-          recipientToken = customer?.pushToken;
-        }
+        // Force fetch fresh profile to ensure token is valid
+        console.log(`[DEBUG] Fetching fresh Customer Profile for ${convData.customerId}...`);
+        const customer = await getCustomerProfile(convData.customerId);
+        recipientToken = customer?.pushToken;
       }
 
       console.log(`[DEBUG] Recipient Token: ${recipientToken}`);

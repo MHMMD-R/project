@@ -7,9 +7,11 @@ import { auth } from '@/app/firebase';
 import { saveVendorProfile } from '@/lib/vendors';
 import { useState } from 'react';
 import { signInAnonymously, updateProfile } from 'firebase/auth';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function VendorCategoryScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
     const [loading, setLoading] = useState(false);
 
@@ -95,7 +97,7 @@ export default function VendorCategoryScreen() {
     };
 
     return (
-        <View style={styles.container}>
+        <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
             <View style={styles.header}>
 
                 <TouchableOpacity
@@ -177,7 +179,6 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: Colors.background,
         padding: 32,
-        paddingTop: 60,
     },
     header: {
         marginBottom: 32,

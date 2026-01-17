@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Platform }
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, RotateCcw } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Local Assets and Data
 const BRANDS = [
@@ -25,6 +26,7 @@ const BRANDS = [
 
 export default function ModelFilterScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
 
     // Parse initial selected brands from params
@@ -63,7 +65,7 @@ export default function ModelFilterScreen() {
     };
 
     return (
-        <View style={styles.container}>
+        <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
             {/* Header */}
             <View style={styles.header}>
                 <TouchableOpacity
@@ -132,7 +134,6 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: Colors.background,
         padding: 32,
-        paddingTop: 60,
     },
     header: {
         marginBottom: 32,

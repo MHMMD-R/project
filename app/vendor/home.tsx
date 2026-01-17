@@ -4,16 +4,23 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Bell, MessageCircle, User, ChevronRight, ChevronDown, Clock, AlertCircle, Sparkles } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '@/constants/Colors';
-
-
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { auth } from '@/app/firebase';
 import { registerForPushNotificationsAsync } from '@/lib/notifications';
 import { saveVendorProfile } from '@/lib/vendors';
 import { useEffect } from 'react';
 
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android') {
+    if (UIManager.setLayoutAnimationEnabledExperimental) {
+        UIManager.setLayoutAnimationEnabledExperimental(true);
+    }
+}
+
 export default function VendorHomeScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
     const user = auth.currentUser;
     const vendorName = (params as any).name || user?.displayName || 'تاجر';
@@ -60,7 +67,7 @@ export default function VendorHomeScreen() {
                 colors={[Colors.primary, '#2a2a2a']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={styles.headerGradient}
+                style={[styles.headerGradient, { paddingTop: insets.top + 20 }]}
             >
                 <View style={styles.headerContent}>
                     <View>
@@ -203,7 +210,6 @@ const styles = StyleSheet.create({
         backgroundColor: Colors.background,
     },
     headerGradient: {
-        paddingTop: Platform.OS === 'android' ? 60 : 60,
         paddingBottom: 30,
         paddingHorizontal: 24,
         borderBottomLeftRadius: 24,
@@ -458,8 +464,3 @@ const styles = StyleSheet.create({
         transform: [{ scaleX: -1 }],
     },
 });
-
-
-
-
-

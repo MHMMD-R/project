@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView, Alert } fr
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const COUNTRIES = [
     { id: 'usa', label: 'أمريكا', flag: 'https://flagcdn.com/w640/us.png' },
@@ -16,6 +17,7 @@ const COUNTRIES = [
 
 export default function VendorCountriesScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
     const [selected, setSelected] = useState<string[]>([]);
 
@@ -40,7 +42,7 @@ export default function VendorCountriesScreen() {
     };
 
     return (
-        <View style={styles.container}>
+        <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
             <View style={styles.header}>
                 <TouchableOpacity
                     style={[styles.backButton, { transform: [{ scaleX: -1 }] }]}
@@ -102,7 +104,6 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: Colors.background,
         padding: 32,
-        paddingTop: 60,
     },
     header: {
         marginBottom: 32,
@@ -214,4 +215,3 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
 });
-

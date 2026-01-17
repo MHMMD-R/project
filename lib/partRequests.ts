@@ -69,6 +69,9 @@ export async function createPartRequest(data: {
     }
 
     // Create a conversation with each matching vendor
+    // Create a conversation with each matching vendor
+    console.log(`[DEBUG] Found ${allVendors.length} matched vendors for part request ${requestRef.id}`);
+
     for (const vendor of allVendors) {
         await createConversation({
             customerId: data.customerId,
@@ -81,12 +84,20 @@ export async function createPartRequest(data: {
 
         // Send Push Notification
         if (vendor.pushToken) {
-            await sendPushNotification(
-                vendor.pushToken,
-                'طلب جديد',
-                `طلب ${data.partName} لسيارة ${data.brandName}`,
-                { requestId: requestRef.id }
-            );
+            console.log(`[DEBUG] Sending available part push to vendor ${vendor.name} (${vendor.uid})`);
+            try {
+                await sendPushNotification(
+                    vendor.pushToken,
+                    'طلب جديد',
+                    `طلب ${data.partName} لسيارة ${data.brandName}`,
+                    { requestId: requestRef.id }
+                );
+                console.log(`[DEBUG] Push sent successfully to ${vendor.name}`);
+            } catch (e) {
+                console.error(`[ERROR] Failed to send push to ${vendor.name}`, e);
+            }
+        } else {
+            console.log(`[DEBUG] No push token for vendor ${vendor.name} (${vendor.uid})`);
         }
     }
 
