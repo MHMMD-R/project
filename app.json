@@ -16,8 +16,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "نحتاج صلاحية لاستخدام الكاميرا",
-        "NSPhotoLibraryUsageDescription": "نحتاج صلاحية للوصول للصور"
+        "NSCameraUsageDescription": "Allow camera access to take and upload photos",
+        "NSPhotoLibraryUsageDescription": "Allow photo library access to select and upload images"
       }
     },
     "web": {

@@ -16,13 +16,16 @@ export default function VendorConversationsScreen() {
 
     useEffect(() => {
         const unsubscribeAuth = auth.onAuthStateChanged((user) => {
+            console.log('[Conversations] Auth state changed, user:', user?.uid);
             if (user) {
                 const unsub = subscribeToVendorConversations(user.uid, (convos) => {
+                    console.log('[Conversations] Received conversations:', convos.length);
                     setConversations(convos);
                     setLoading(false);
                 });
                 return () => unsub();
             } else {
+                console.log('[Conversations] No user, clearing conversations');
                 setConversations([]);
                 setLoading(false);
             }

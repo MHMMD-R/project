@@ -17,6 +17,7 @@ export default function NotificationsScreen() {
 
     useEffect(() => {
         const user = auth.currentUser;
+        console.log('[Notifications] Current user:', user?.uid);
         if (!user) return;
 
         let unsubRequests = () => { };
@@ -24,16 +25,21 @@ export default function NotificationsScreen() {
 
         const setup = async () => {
             const vendor = await getVendorProfile(user.uid);
+            console.log('[Notifications] Vendor profile:', vendor);
 
             if (vendor) {
                 // --- VENDOR LOGIC ---
                 // 1. Part Requests
                 if (vendor.isUniversal) {
+                    console.log('[Notifications] Subscribing to ALL requests (universal vendor)');
                     unsubRequests = subscribeToAllRequests((reqs) => {
+                        console.log('[Notifications] Received ALL requests:', reqs.length);
                         updateNotifications('request', reqs);
                     });
                 } else {
+                    console.log('[Notifications] Subscribing to vendor requests for brands:', vendor.specializedBrands);
                     unsubRequests = subscribeToVendorRequests(vendor.specializedBrands || [], (reqs) => {
+                        console.log('[Notifications] Received vendor requests:', reqs.length);
                         updateNotifications('request', reqs);
                     });
                 }
@@ -41,16 +47,19 @@ export default function NotificationsScreen() {
                 // 2. Unread Messages
                 unsubChats = subscribeToVendorConversations(user.uid, (chats) => {
                     const unread = chats.filter(c => c.unreadByVendor > 0);
+                    console.log('[Notifications] Received chats:', chats.length, 'unread:', unread.length);
                     updateNotifications('chat', unread);
                 });
 
             } else {
                 const customer = await getCustomerProfile(user.uid);
+                console.log('[Notifications] Customer profile:', customer);
                 if (customer) {
                     // --- CUSTOMER LOGIC ---
                     // 1. Unread Messages
                     unsubChats = subscribeToCustomerConversations(user.uid, (chats) => {
                         const unread = chats.filter(c => c.unreadByCustomer > 0);
+                        console.log('[Notifications] Customer chats:', chats.length, 'unread:', unread.length);
                         updateNotifications('chat', unread);
                     });
 

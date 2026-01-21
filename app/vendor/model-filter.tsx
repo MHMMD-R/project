@@ -7,21 +7,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Local Assets and Data
 const BRANDS = [
-    { id: '1', name: 'Toyota', country: 'japan', logo: require('../../assets/images/brands/toyota.png') },
-    { id: '2', name: 'Ford', country: 'usa', logo: require('../../assets/images/brands/ford.png') },
-    { id: '3', name: 'MG', country: 'china', logo: require('../../assets/images/brands/mg.png') },
-    { id: '4', name: 'Soueast', country: 'china', logo: require('../../assets/images/brands/soueast.png') },
-    { id: '5', name: 'BMW', country: 'germany', logo: require('../../assets/images/brands/bmw.png') },
-    { id: '6', name: 'Kia', country: 'korea', logo: require('../../assets/images/brands/kia.png') },
-    { id: '7', name: 'Nissan', country: 'japan', logo: require('../../assets/images/brands/nissan.png') },
-    { id: '8', name: 'Honda', country: 'japan', logo: require('../../assets/images/brands/honda.png') },
-    { id: '9', name: 'Hyundai', country: 'korea', logo: require('../../assets/images/brands/hyundai.png') },
-    { id: '10', name: 'Mercedes', country: 'germany', logo: require('../../assets/images/brands/mercedes.png') },
-    { id: '11', name: 'Audi', country: 'germany', logo: require('../../assets/images/brands/audi.png') },
-    { id: '12', name: 'Chevrolet', country: 'usa', logo: require('../../assets/images/brands/chevrolet.png') },
-    { id: '13', name: 'Lexus', country: 'japan', logo: require('../../assets/images/brands/lexus.png') },
-    { id: '14', name: 'Volkswagen', country: 'germany', logo: require('../../assets/images/brands/volkswagen.png') },
-    { id: '15', name: 'Mazda', country: 'japan', logo: require('../../assets/images/brands/mazda.png') },
+    { id: 'toyota', name: 'Toyota', country: 'japan', logo: require('../../assets/images/brands/toyota.png') },
+    { id: 'ford', name: 'Ford', country: 'usa', logo: require('../../assets/images/brands/ford.png') },
+    { id: 'mg', name: 'MG', country: 'china', logo: require('../../assets/images/brands/mg.png') },
+    { id: 'soueast', name: 'Soueast', country: 'china', logo: require('../../assets/images/brands/soueast.png') },
+    { id: 'bmw', name: 'BMW', country: 'germany', logo: require('../../assets/images/brands/bmw.png') },
+    { id: 'kia', name: 'Kia', country: 'korea', logo: require('../../assets/images/brands/kia.png') },
+    { id: 'nissan', name: 'Nissan', country: 'japan', logo: require('../../assets/images/brands/nissan.png') },
+    { id: 'honda', name: 'Honda', country: 'japan', logo: require('../../assets/images/brands/honda.png') },
+    { id: 'hyundai', name: 'Hyundai', country: 'korea', logo: require('../../assets/images/brands/hyundai.png') },
+    { id: 'mercedes', name: 'Mercedes', country: 'germany', logo: require('../../assets/images/brands/mercedes.png') },
+    { id: 'audi', name: 'Audi', country: 'germany', logo: require('../../assets/images/brands/audi.png') },
+    { id: 'chevrolet', name: 'Chevrolet', country: 'usa', logo: require('../../assets/images/brands/chevrolet.png') },
+    { id: 'lexus', name: 'Lexus', country: 'japan', logo: require('../../assets/images/brands/lexus.png') },
+    { id: 'volkswagen', name: 'Volkswagen', country: 'germany', logo: require('../../assets/images/brands/volkswagen.png') },
+    { id: 'mazda', name: 'Mazda', country: 'japan', logo: require('../../assets/images/brands/mazda.png') },
 ];
 
 export default function ModelFilterScreen() {

@@ -36,7 +36,7 @@ export default function RequestScreen() {
       Alert.alert('السماح بالصور', 'يرجى منح إذن الوصول للصور.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] as any, quality: 0.8 });
     if (!result.canceled && result.assets?.length) { setImage(result.assets[0].uri); }
   };
 

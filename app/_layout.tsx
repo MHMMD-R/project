@@ -27,7 +27,16 @@ export default function RootLayout() {
     const { getCustomerProfile } = require('@/lib/customers');
     const { getVendorProfile } = require('@/lib/vendors');
 
+    // Track conversation subscription to clean up on auth change or unmount
+    let conversationUnsub: (() => void) | null = null;
+
     const unsubscribeAuth = auth.onAuthStateChanged(async (user: any) => {
+      // Clean up previous conversation subscription before setting up new one
+      if (conversationUnsub) {
+        conversationUnsub();
+        conversationUnsub = null;
+      }
+
       if (!user) return;
 
       // Determine role safely
@@ -40,7 +49,7 @@ export default function RootLayout() {
       }
 
       if (role === 'customer') {
-        subscribeToCustomerConversations(user.uid, (conversations: any[]) => {
+        conversationUnsub = subscribeToCustomerConversations(user.uid, (conversations: any[]) => {
           // Check for unread variations
           conversations.forEach(conv => {
             if (conv.unreadByCustomer > 0 && Date.now() - conv.lastMessageAt < 10000) {
@@ -63,7 +72,7 @@ export default function RootLayout() {
           });
         });
       } else if (role === 'vendor') {
-        subscribeToVendorConversations(user.uid, (conversations: any[]) => {
+        conversationUnsub = subscribeToVendorConversations(user.uid, (conversations: any[]) => {
           // Check for unread variations
           conversations.forEach(conv => {
             if (conv.unreadByVendor > 0 && Date.now() - conv.lastMessageAt < 10000) {
@@ -91,6 +100,10 @@ export default function RootLayout() {
     return () => {
       subscription1.remove();
       subscription2.remove();
+      // Clean up conversation subscription on unmount
+      if (conversationUnsub) {
+        conversationUnsub();
+      }
       unsubscribeAuth();
     };
   }, []);

@@ -13,30 +13,20 @@ import { Platform } from 'react-native';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { getReactNativePersistence } = require('firebase/auth') as any;
 
-// Prefer EXPO_PUBLIC_* env vars, fall back to in-file defaults (safe for dev)
-const configFromEnv: Partial<FirebaseOptions> = {
+// Firebase config from environment variables (required)
+const firebaseConfig: FirebaseOptions = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
   projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
   storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
-};
-
-// Fallback to your existing config if env is missing (development only)
-const fallback: FirebaseOptions = {
-  apiKey: 'AIzaSyDNDk-1PWr548Q0W9BNEkKrTK2SnPvlsQE',
-  authDomain: 'jackly-128a8.firebaseapp.com',
-  projectId: 'jackly-128a8',
-  storageBucket: 'jackly-128a8.firebasestorage.app',
-  messagingSenderId: '1037317786372',
-  appId: '1:1037317786372:web:6b8862cd6609876161de51',
-};
-
-const firebaseConfig: FirebaseOptions = {
-  ...fallback,
-  ...Object.fromEntries(Object.entries(configFromEnv).filter(([, v]) => !!v)),
 } as FirebaseOptions;
+
+// Validate required config
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  console.error('Firebase config missing! Ensure EXPO_PUBLIC_FIREBASE_* env vars are set in .env file.');
+}
 
 // Avoid re-initializing in Expo Fast Refresh
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
