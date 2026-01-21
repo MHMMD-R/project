@@ -83,7 +83,29 @@ export default function LoginScreen() {
             }
         } catch (e: any) {
             console.error('Login error:', e);
-            setError('تعذّر تسجيل الدخول. يرجى المحاولة لاحقاً.');
+            // Handle specific Firebase auth errors
+            const errorCode = e?.code || '';
+            switch (errorCode) {
+                case 'auth/invalid-credential':
+                case 'auth/wrong-password':
+                case 'auth/user-not-found':
+                    setError('البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+                    break;
+                case 'auth/invalid-email':
+                    setError('صيغة البريد الإلكتروني غير صحيحة.');
+                    break;
+                case 'auth/user-disabled':
+                    setError('تم تعطيل هذا الحساب. يرجى التواصل مع الدعم.');
+                    break;
+                case 'auth/too-many-requests':
+                    setError('محاولات كثيرة جداً. يرجى المحاولة لاحقاً.');
+                    break;
+                case 'auth/network-request-failed':
+                    setError('فشل الاتصال بالشبكة. تحقق من اتصالك بالإنترنت.');
+                    break;
+                default:
+                    setError('تعذّر تسجيل الدخول. يرجى المحاولة لاحقاً.');
+            }
         } finally {
             setLoading(false);
         }
