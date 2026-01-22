@@ -265,24 +265,6 @@ export default function VendorHomeScreen() {
                     )}
                 </View>
 
-                <TouchableOpacity
-                    style={{ marginTop: 20, marginHorizontal: 20, padding: 15, backgroundColor: '#FF4444', borderRadius: 10, alignItems: 'center' }}
-                    onPress={async () => {
-                        try {
-                            const { cleanupDuplicateVendors } = await import('@/lib/cleanup');
-                            const count = await cleanupDuplicateVendors();
-                            alert(`Deleted ${count} duplicates.`);
-                        } catch (e) {
-                            console.error(e);
-                            alert('Cleanup failed');
-                        }
-                    }}
-                >
-                    <Text style={{ color: '#FFF', fontWeight: 'bold' }}>Cleanup Duplicate Vendors (Fix Spam)</Text>
-                </TouchableOpacity>
-
-                <View style={{ height: 40 }} />
-
             </ScrollView>
         </View>
     );
