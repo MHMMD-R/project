@@ -1,0 +1,13 @@
+const { initializeApp } = require('firebase/app');
+const { getFirestore, collection, getDocs, deleteDoc, doc } = require('firebase/firestore');
+
+// Hardcoded config to avoid env issues in script
+const firebaseConfig = {
+    apiKey: "AIzaSyCX... (placeholder, will use app/firebase.tsx content appropriately or ask user to rely on existing connection if possible, but for a standalone script we need credentials. Wait, I can't run standalone node script easily with auth. 
+    Actually, I can create a temporary UI component or function in the app and trigger it.)
+};
+
+// BETTER APPROACH: Add a temporary button or function in `app/index.tsx` or `app/vendor/home.tsx` that I can trigger.
+// OR just use the existing `lib` functions from a new file in the project and `npx expo` is already running.
+
+// Let's create a utility file `lib/cleanup.ts` and call it from a temporary UI component.

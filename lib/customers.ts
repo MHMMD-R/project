@@ -1,5 +1,5 @@
 import { db } from '@/app/firebase';
-import { doc, setDoc, getDoc, query, where, collection, getDocs } from 'firebase/firestore';
+import { doc, setDoc, getDoc, query, where, collection, getDocs, deleteDoc } from 'firebase/firestore';
 
 export type CustomerProfile = {
     uid: string;
@@ -56,4 +56,13 @@ export async function getCustomerByPhone(phone: string): Promise<CustomerProfile
     const snap = await getDocs(q);
     if (snap.empty) return null;
     return snap.docs[0].data() as CustomerProfile;
+}
+
+/**
+ * Delete a customer profile (used to clean up old UIDs after migration)
+ */
+export async function deleteCustomerProfile(uid: string): Promise<void> {
+    console.log(`[deleteCustomerProfile] Deleting profile for ${uid}`);
+    const ref = doc(db, 'customers', uid);
+    await deleteDoc(ref);
 }

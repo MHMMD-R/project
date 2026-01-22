@@ -38,6 +38,15 @@ export default function VendorCategoryScreen() {
     };
 
     const handleNext = async () => {
+        console.log('[Category] handleNext called');
+        console.log('[Category] Params:', JSON.stringify(params));
+        console.log('[Category] Selected Countries:', selectedCountries);
+        console.log('[Category] Selected Brands:', selectedBrands);
+        console.log('[Category] Saving profile with:', JSON.stringify({
+            specializedCountries: selectedCountries,
+            specializedBrands: selectedBrands
+        }));
+
         if (selectedCountries.length === 0 || selectedBrands.length === 0) {
             Alert.alert('تنبيه', 'الرجاء اختيار الدول والموديلات التي تتاجر بها');
             return;

@@ -73,6 +73,8 @@ export async function createPartRequest(data: {
     console.log(`[DEBUG] Found ${allVendors.length} matched vendors for part request ${requestRef.id}`);
 
     for (const vendor of allVendors) {
+        // REMOVED: Automatic chat creation
+        /*
         await createConversation({
             customerId: data.customerId,
             customerName: data.customerName,
@@ -81,6 +83,7 @@ export async function createPartRequest(data: {
             partRequestId: requestRef.id,
             partRequestSummary: `${data.partName} - ${data.brandName}`,
         });
+        */
 
         // Send Push Notification
         if (vendor.pushToken) {
@@ -90,7 +93,8 @@ export async function createPartRequest(data: {
                     vendor.pushToken,
                     'طلب جديد',
                     `طلب ${data.partName} لسيارة ${data.brandName}`,
-                    { requestId: requestRef.id }
+                    { requestId: requestRef.id, type: 'new_request' }, // Added type for navigation
+                    vendor.uid // Persist for vendor
                 );
                 console.log(`[DEBUG] Push sent successfully to ${vendor.name}`);
             } catch (e) {
@@ -122,8 +126,8 @@ export function subscribeToVendorRequests(
     // Listen to requests matching any of the vendor's brands
     const q = query(
         collection(db, 'partRequests'),
-        where('brandId', 'in', vendorBrands.slice(0, 10)), // Firestore limit
-        orderBy('createdAt', 'desc')
+        where('brandId', 'in', vendorBrands.slice(0, 10)) // Firestore limit
+        // orderBy('createdAt', 'desc') // Removed to avoid composite index requirement
     );
 
     return onSnapshot(q, (snap) => {
@@ -133,7 +137,13 @@ export function subscribeToVendorRequests(
             createdAt: d.data().createdAt?.toMillis?.() || Date.now(),
             expiresAt: d.data().expiresAt?.toMillis?.(),
         } as PartRequest));
+
+        // Sort client-side
+        requests.sort((a, b) => b.createdAt - a.createdAt);
+
         callback(requests);
+    }, (error) => {
+        console.error('[subscribeToVendorRequests] Error:', error);
     });
 }
 
@@ -146,8 +156,8 @@ export function subscribeToCustomerRequests(
 ) {
     const q = query(
         collection(db, 'partRequests'),
-        where('customerId', '==', customerId),
-        orderBy('createdAt', 'desc')
+        where('customerId', '==', customerId)
+        // orderBy('createdAt', 'desc') // Removed to avoid composite index requirement
     );
 
     return onSnapshot(q, (snap) => {
@@ -157,6 +167,10 @@ export function subscribeToCustomerRequests(
             createdAt: d.data().createdAt?.toMillis?.() || Date.now(),
             expiresAt: d.data().expiresAt?.toMillis?.(),
         } as PartRequest));
+
+        // Sort client-side
+        requests.sort((a, b) => b.createdAt - a.createdAt);
+
         callback(requests);
     });
 }
@@ -208,4 +222,22 @@ export async function getPartRequest(requestId: string): Promise<PartRequest | n
         createdAt: data.createdAt?.toMillis?.() || Date.now(),
         expiresAt: data.expiresAt?.toMillis?.(),
     } as PartRequest;
+}
+
+/**
+ * Migrate all requests for a customer from old UID to new UID
+ */
+export async function migrateCustomerRequests(oldUid: string, newUid: string): Promise<void> {
+    console.log(`[migrateCustomerRequests] Migrating requests from ${oldUid} to ${newUid}`);
+    const q = query(collection(db, 'partRequests'), where('customerId', '==', oldUid));
+    const snap = await getDocs(q);
+
+    if (snap.empty) {
+        console.log('[migrateCustomerRequests] No requests found.');
+        return;
+    }
+
+    const promises = snap.docs.map(d => updateDoc(d.ref, { customerId: newUid }));
+    await Promise.all(promises);
+    console.log(`[migrateCustomerRequests] Migrated ${snap.size} requests.`);
 }

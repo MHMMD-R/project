@@ -1,7 +1,7 @@
 ﻿import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, LayoutAnimation, UIManager } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, LayoutAnimation, UIManager, Alert } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Bell, MessageCircle, User, ChevronRight, ChevronDown, Clock, AlertCircle, Sparkles } from 'lucide-react-native';
+import { Bell, MessageCircle, User, ChevronRight, ChevronDown, Clock, AlertCircle, Sparkles, Wrench } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '@/constants/Colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,21 +26,82 @@ export default function VendorHomeScreen() {
     const vendorName = (params as any).name || user?.displayName || 'تاجر';
     const [expandedSection, setExpandedSection] = useState<'notifications' | 'chat' | null>(null);
 
+    const [profileError, setProfileError] = useState<string | null>(null);
+    const [isProfileMissing, setIsProfileMissing] = useState(false);
+
     useEffect(() => {
-        if (user) {
-            console.log('Vendor Home: Requesting push token for', user.uid);
-            registerForPushNotificationsAsync().then(token => {
-                console.log('Vendor Home: Token result:', token);
-                if (token) {
-                    saveVendorProfile(user.uid, { pushToken: token } as any)
-                        .then(() => console.log('Vendor Home: Token saved to profile'))
-                        .catch(e => console.error('Vendor Home: Error saving token', e));
-                } else {
-                    console.log('Vendor Home: No token received (Simulator or permission denied?)');
+        if (!user) return;
+
+        const checkProfile = async () => {
+            try {
+                const { getVendorProfile } = require('@/lib/vendors');
+                const profile = await getVendorProfile(user.uid);
+                console.log('[VendorHome] Profile Check Result:', JSON.stringify(profile, null, 2));
+
+                if (!profile || !profile.specializedBrands || profile.specializedBrands.length === 0) {
+                    if (profile?.isUniversal) return;
+
+                    console.error('[VendorHome] Profile incomplete/missing after check.');
+                    setProfileError('Profile Data Missing from Server');
+                    return;
                 }
-            });
-        }
+
+                // If success, save token
+                registerForPushNotificationsAsync().then(token => {
+                    if (token) {
+                        saveVendorProfile(user.uid, { pushToken: token } as any)
+                            .catch(e => console.error('Token Save Error:', e));
+                    }
+                });
+            } catch (err) {
+                console.error('[VendorHome] Check Profile Error:', err);
+                setProfileError((err as any).message);
+            }
+        };
+
+        checkProfile();
     }, [user]);
+
+    const WarningBanner = () => {
+        if (!isProfileMissing) return null;
+        return (
+            <TouchableOpacity
+                style={{ backgroundColor: Colors.error, padding: 10, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+                onPress={() => router.push('/vendor/countries')}
+            >
+                <AlertCircle size={20} color="#FFF" />
+                <Text style={{ color: '#FFF', fontWeight: 'bold' }}>حسابك غير مكتمل. اضغط هنا لإكمال الإعداد.</Text>
+            </TouchableOpacity>
+        );
+    };
+
+    if (profileError) {
+        return (
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: Colors.background }}>
+                <AlertCircle size={64} color={Colors.error} />
+                <Text style={{ color: Colors.textPrimary, fontSize: 20, marginTop: 20, fontWeight: 'bold' }}>خطأ في الحساب</Text>
+                <Text style={{ color: Colors.textSecondary, marginTop: 10, textAlign: 'center' }}>
+                    لم يتم العثور على بيانات الحساب في السيرفر.
+                    {"\n"}
+                    قد يكون السبب ضعف الإنترنت أو قيود الأمان (Rules).
+                    {"\n\n"}
+                    Technical: {profileError}
+                </Text>
+                <TouchableOpacity
+                    style={{ marginTop: 30, backgroundColor: Colors.primary, padding: 15, borderRadius: 10, width: '100%', alignItems: 'center' }}
+                    onPress={() => router.replace('/vendor/countries')}
+                >
+                    <Text style={{ color: Colors.textPrimary, fontWeight: 'bold' }}>إعادة إدخال البيانات</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={{ marginTop: 10, padding: 15 }}
+                    onPress={() => { setProfileError(null); router.replace('/vendor/home'); }}
+                >
+                    <Text style={{ color: Colors.textSecondary }}>إعادة المحاولة</Text>
+                </TouchableOpacity>
+            </View>
+        );
+    }
 
     const toggleSection = (section: 'notifications' | 'chat') => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -79,12 +140,17 @@ export default function VendorHomeScreen() {
                             <Bell size={24} color="#FFF" />
                             <View style={styles.badge} />
                         </TouchableOpacity>
+                        <TouchableOpacity onPress={() => router.push('/vendor/requests' as any)} style={styles.iconButton}>
+                            <Wrench size={24} color="#FFF" />
+                        </TouchableOpacity>
                         <TouchableOpacity onPress={handleChat} style={styles.iconButton}>
                             <MessageCircle size={24} color="#FFF" />
                         </TouchableOpacity>
                     </View>
                 </View>
             </LinearGradient>
+
+            <WarningBanner />
 
             <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
 
@@ -198,6 +264,24 @@ export default function VendorHomeScreen() {
                         </View>
                     )}
                 </View>
+
+                <TouchableOpacity
+                    style={{ marginTop: 20, marginHorizontal: 20, padding: 15, backgroundColor: '#FF4444', borderRadius: 10, alignItems: 'center' }}
+                    onPress={async () => {
+                        try {
+                            const { cleanupDuplicateVendors } = await import('@/lib/cleanup');
+                            const count = await cleanupDuplicateVendors();
+                            alert(`Deleted ${count} duplicates.`);
+                        } catch (e) {
+                            console.error(e);
+                            alert('Cleanup failed');
+                        }
+                    }}
+                >
+                    <Text style={{ color: '#FFF', fontWeight: 'bold' }}>Cleanup Duplicate Vendors (Fix Spam)</Text>
+                </TouchableOpacity>
+
+                <View style={{ height: 40 }} />
 
             </ScrollView>
         </View>

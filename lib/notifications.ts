@@ -2,6 +2,8 @@ import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { rtdb } from '@/app/firebase';
+import { ref, push, set, serverTimestamp, query, orderByChild, onValue, update } from 'firebase/database';
 
 // Configure notification behavior
 Notifications.setNotificationHandler({
@@ -74,9 +76,16 @@ export async function registerForPushNotificationsAsync() {
 }
 
 /**
- * Send a push notification to a specific token
+ * Send a push notification to a specific token AND store in RTDB
  */
-export async function sendPushNotification(expoPushToken: string, title: string, body: string, data: any = {}) {
+export async function sendPushNotification(
+    expoPushToken: string,
+    title: string,
+    body: string,
+    data: any = {},
+    userId?: string // Optional: if provided, we store in RTDB
+) {
+    // 1. Send via Expo (Visual)
     const message = {
         to: expoPushToken,
         sound: 'default',
@@ -101,4 +110,59 @@ export async function sendPushNotification(expoPushToken: string, title: string,
     } catch (error) {
         console.error('Error sending push notification:', error);
     }
+
+    // 2. Store in RTDB (Persistence)
+    // We need userId to store it. The caller should provide it if possible.
+    // However, the current signature didn't require userId. 
+    // We will rely on the caller to provide it if they want persistence.
+    // But wait, the previous code didn't have userId. 
+    // We can try to look up user by token? No, that's inefficient.
+    // For now, if userId is missing, we skip persistence (or we update callers).
+    // Let's check callers. In chat.ts we know the recipient ID. In partRequests.ts we know the vendor ID.
+
+    if (userId) {
+        try {
+            const notifRef = push(ref(rtdb, `notifications/${userId}`));
+            await set(notifRef, {
+                title,
+                body,
+                data,
+                read: false,
+                createdAt: serverTimestamp(),
+            });
+        } catch (e) {
+            console.error('Failed to save notification to RTDB', e);
+        }
+    }
+}
+
+/**
+ * Subscribe to notifications for a user
+ */
+export function subscribeToNotifications(
+    userId: string,
+    callback: (notifications: any[]) => void
+) {
+    const q = query(ref(rtdb, `notifications/${userId}`), orderByChild('createdAt'));
+    return onValue(q, (snapshot) => {
+        const items: any[] = [];
+        snapshot.forEach((child) => {
+            items.push({
+                id: child.key,
+                ...child.val(),
+                createdAt: child.val().createdAt || Date.now()
+            });
+        });
+        items.reverse(); // Newest first
+        callback(items);
+    });
+}
+
+/**
+ * Mark notification as read
+ */
+export async function markNotificationRead(userId: string, notificationId: string) {
+    await update(ref(rtdb, `notifications/${userId}/${notificationId}`), {
+        read: true
+    });
 }

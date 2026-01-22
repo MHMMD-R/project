@@ -63,8 +63,33 @@ export default function LoginScreen() {
                 // 1. Search Vendors
                 const vendor = await getVendorByPhone(phone);
                 if (vendor) {
+                    const oldVendorId = vendor.uid;
                     const cred = await signInAnonymously(auth);
                     await updateProfile(cred.user, { displayName: vendor.name });
+
+                    // Migrate the existing vendor profile to the new anonymous UID
+                    const { saveVendorProfile, deleteVendorProfile } = await import('@/lib/vendors');
+                    await saveVendorProfile(cred.user.uid, {
+                        name: vendor.name,
+                        phone: vendor.phone,
+                        specializedBrands: vendor.specializedBrands,
+                        specializedCountries: vendor.specializedCountries,
+                        isUniversal: vendor.isUniversal,
+                        pushToken: vendor.pushToken,
+                    } as any);
+                    console.log('[Login] Migrated vendor profile to new UID:', cred.user.uid);
+
+                    // Migrate conversations from old UID to new UID
+                    const { migrateConversations } = await import('@/lib/chat');
+                    await migrateConversations(oldVendorId, cred.user.uid, 'vendor');
+                    console.log('[Login] Migrated vendor conversations to new UID');
+
+                    // Delete old profile to prevent duplicate lookups
+                    if (oldVendorId !== cred.user.uid) {
+                        await deleteVendorProfile(oldVendorId);
+                        console.log('[Login] Deleted old vendor profile:', oldVendorId);
+                    }
+
                     router.replace({ pathname: '/vendor/home' as any, params: { name: vendor.name, uid: cred.user.uid } });
                     return;
                 }
@@ -72,8 +97,34 @@ export default function LoginScreen() {
                 // 2. Search Customers
                 const customer = await getCustomerByPhone(phone);
                 if (customer) {
+                    const oldCustomerId = customer.uid;
                     const cred = await signInAnonymously(auth);
                     await updateProfile(cred.user, { displayName: customer.name });
+
+                    // Migrate the existing customer profile to the new anonymous UID
+                    const { saveCustomerProfile, deleteCustomerProfile } = await import('@/lib/customers');
+                    await saveCustomerProfile(cred.user.uid, {
+                        name: customer.name,
+                        phone: customer.phone,
+                        pushToken: customer.pushToken,
+                    } as any);
+                    console.log('[Login] Migrated customer profile to new UID:', cred.user.uid);
+
+                    // Migrate Requests (CRITICAL for persistency)
+                    const { migrateCustomerRequests } = await import('@/lib/partRequests');
+                    await migrateCustomerRequests(oldCustomerId, cred.user.uid);
+
+                    // Migrate conversations from old UID to new UID
+                    const { migrateConversations } = await import('@/lib/chat');
+                    await migrateConversations(oldCustomerId, cred.user.uid, 'customer');
+                    console.log('[Login] Migrated customer conversations to new UID');
+
+                    // Delete old profile to prevent duplicate lookups
+                    if (oldCustomerId !== cred.user.uid) {
+                        await deleteCustomerProfile(oldCustomerId);
+                        console.log('[Login] Deleted old customer profile:', oldCustomerId);
+                    }
+
                     router.replace({ pathname: '/customer/home' as any, params: { name: customer.name, uid: cred.user.uid } });
                     return;
                 }

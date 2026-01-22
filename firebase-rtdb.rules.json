@@ -1,0 +1,19 @@
+{
+    "rules": {
+        ".read": true,
+        ".write": true,
+        "conversations": {
+            ".indexOn": [
+                "customerId",
+                "vendorId"
+            ]
+        },
+        "messages": {
+            "$conversationId": {
+                ".indexOn": [
+                    "createdAt"
+                ]
+            }
+        }
+    }
+}

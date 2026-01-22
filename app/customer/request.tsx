@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ArrowLeft } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/Colors';
-import TypeSelectorModal, { TypeSelection } from '@/app/customer/components/TypeSelectorModal';
+import TypeSelectorModal, { TypeSelection, COUNTRIES } from '@/app/customer/components/TypeSelectorModal';
 import { createPartRequest } from '@/lib/partRequests';
 
 import { auth } from '@/app/firebase';
@@ -99,6 +99,12 @@ export default function RequestScreen() {
     }
   };
 
+  const getStatusText = () => {
+    if (!typeSel.brand) return 'اختر النوع';
+    const countryName = COUNTRIES.find(c => c.id === typeSel.countries[0])?.label || '';
+    return `${typeSel.brand.name} • ${countryName}`;
+  };
+
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
@@ -125,7 +131,7 @@ export default function RequestScreen() {
         <Text style={styles.label}>النوع</Text>
         <TouchableOpacity style={styles.selectorBtn} onPress={() => setModalOpen(true)}>
           <Text style={styles.selectorText}>
-            {typeSel.brand ? `${typeSel.brand.name} • ${typeSel.countries.length} دولة` : 'اختر النوع'}
+            {getStatusText()}
           </Text>
         </TouchableOpacity>
 

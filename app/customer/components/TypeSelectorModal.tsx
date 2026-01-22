@@ -2,7 +2,7 @@
 import { Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
 import { Colors } from '@/constants/Colors';
 
-const COUNTRIES = [
+export const COUNTRIES = [
   { id: 'usa', label: 'أمريكا', flag: 'https://flagcdn.com/w640/us.png' },
   { id: 'korea', label: 'كوريا الجنوبية', flag: 'https://flagcdn.com/w640/kr.png' },
   { id: 'japan', label: 'اليابان', flag: 'https://flagcdn.com/w640/jp.png' },
@@ -51,7 +51,14 @@ export default function TypeSelectorModal({
   const [brand, setBrand] = useState<TypeSelection['brand']>(initial?.brand || null);
 
   const toggleCountry = (id: string) => {
-    setSelectedCountries((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
+    // Single selection: if clicking the same one, toggle off (optional) or just keep it.
+    // Making it behave like a radio button: always set to just this one.
+    // If we want to allow deselecting:
+    // setSelectedCountries((prev) => (prev.includes(id) ? [] : [id]));
+    
+    // But usually "select one" implies straightforward switching. 
+    // Let's allow deselecting if clicking the same one, otherwise switch.
+    setSelectedCountries((prev) => (prev.includes(id) ? [] : [id]));
   };
 
   const filteredBrands = useMemo(() => BRANDS.filter(b => selectedCountries.length===0 || selectedCountries.includes(b.country)), [selectedCountries]);

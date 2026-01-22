@@ -1,5 +1,5 @@
 export const Colors = {
-    primary: '#0F3557',   // Petrol Blue
+    primary: '#3B82F6',   // Vibrant Blue
     secondary: '#C0161D', // Sports Red
     background: '#1F1F23', // Dark Elegant
     card: '#2B2B31',       // Dark Gray for cards

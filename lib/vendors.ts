@@ -1,5 +1,5 @@
 import { db } from '@/app/firebase';
-import { doc, setDoc, getDoc, getDocs, collection, query, where } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, query, where, updateDoc, deleteDoc } from 'firebase/firestore';
 
 export type VendorProfile = {
     uid: string;
@@ -21,21 +21,36 @@ export async function saveVendorProfile(
     uid: string,
     data: Omit<VendorProfile, 'uid' | 'createdAt' | 'updatedAt'>
 ): Promise<void> {
+    console.log(`[saveVendorProfile] Saving for ${uid}`, JSON.stringify(data));
     const ref = doc(db, 'vendors', uid);
     const existing = await getDoc(ref);
 
     const now = Date.now();
-    const profile: any = {
-        uid,
-        ...data,
-        createdAt: existing.exists() ? existing.data().createdAt : now,
-        updatedAt: now,
-    };
 
-    // Remove undefined fields which Firestore rejects
-    Object.keys(profile).forEach(key => profile[key] === undefined && delete profile[key]);
+    // Remove undefined fields
+    const cleanData = { ...data };
+    Object.keys(cleanData).forEach(key => (cleanData as any)[key] === undefined && delete (cleanData as any)[key]);
 
-    await setDoc(ref, profile, { merge: true });
+    if (existing.exists()) {
+        console.log(`[saveVendorProfile] Updating existing profile. Existing keys:`, Object.keys(existing.data()));
+        const updates = {
+            ...cleanData,
+            updatedAt: now
+        };
+        await updateDoc(ref, updates);
+        console.log(`[saveVendorProfile] Updated doc with:`, JSON.stringify(updates));
+    } else {
+        console.log(`[saveVendorProfile] Doc appears new. Saving with merge:true.`);
+        const profile = {
+            uid,
+            ...cleanData,
+            createdAt: now,
+            updatedAt: now,
+        };
+        // CRITICAL: merge: true prevents overwriting if the doc actually exists but getDoc failed to see it
+        await setDoc(ref, profile, { merge: true });
+        console.log(`[saveVendorProfile] Created/Merged doc with:`, JSON.stringify(profile));
+    }
 }
 
 /**
@@ -114,4 +129,13 @@ export async function getUniversalVendors(): Promise<VendorProfile[]> {
     );
     const snap = await getDocs(q);
     return snap.docs.map(d => d.data() as VendorProfile);
+}
+
+/**
+ * Delete a vendor profile (used to clean up old UIDs after migration)
+ */
+export async function deleteVendorProfile(uid: string): Promise<void> {
+    console.log(`[deleteVendorProfile] Deleting profile for ${uid}`);
+    const ref = doc(db, 'vendors', uid);
+    await deleteDoc(ref);
 }

@@ -1,29 +1,85 @@
-﻿import { db } from '@/app/firebase';
+﻿import { rtdb } from '@/app/firebase';
 import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  orderBy,
+  ref,
+  push,
+  set,
+  onValue,
   query,
+  orderByChild,
   serverTimestamp,
-  updateDoc,
-  where,
-  increment,
-  setDoc,
-} from 'firebase/firestore';
+  get,
+  update,
+  equalTo,
+  DataSnapshot
+} from 'firebase/database';
 import { sendPushNotification } from './notifications';
 import { getCustomerProfile } from './customers';
 import { getVendorProfile } from './vendors';
+
+/**
+ * Migrate conversations from old UID to new UID when user re-logs in
+ * This is needed because anonymous auth creates a new UID each login
+ */
+export async function migrateConversations(
+  oldUid: string,
+  newUid: string,
+  role: 'customer' | 'vendor'
+): Promise<void> {
+  console.log(`[migrateConversations] Migrating ${role} from ${oldUid} to ${newUid}`);
+
+  const field = role === 'customer' ? 'customerId' : 'vendorId';
+  const nameField = role === 'customer' ? 'customerName' : 'vendorName';
+
+  // Query conversations by old UID
+  const conversationsRef = ref(rtdb, 'conversations');
+  const q = query(conversationsRef, orderByChild(field), equalTo(oldUid));
+  const snapshot = await get(q);
+
+  if (!snapshot.exists()) {
+    console.log('[migrateConversations] No conversations found for old UID');
+    return;
+  }
+
+  const updates: { [key: string]: any } = {};
+
+  snapshot.forEach((child) => {
+    const convId = child.key!;
+    updates[`conversations/${convId}/${field}`] = newUid;
+    console.log(`[migrateConversations] Updating conversation ${convId}`);
+
+    // Also migrate messages!
+    const msgsRef = ref(rtdb, `messages/${convId}`);
+    // We can't query by senderId easily without index, so we fetch all and filter
+    // For a chat app, messages/convId isn't too huge usually
+    get(msgsRef).then((msgsSnap) => {
+      if (!msgsSnap.exists()) return;
+      const msgUpdates: any = {};
+      msgsSnap.forEach((msg) => {
+        const val = msg.val();
+        if (val.senderId === oldUid) {
+          msgUpdates[`messages/${convId}/${msg.key}/senderId`] = newUid;
+        }
+      });
+      if (Object.keys(msgUpdates).length > 0) {
+        update(ref(rtdb), msgUpdates).then(() => {
+          console.log(`[migrateConversations] Migrated messages in ${convId}`);
+        });
+      }
+    });
+  });
+
+  if (Object.keys(updates).length > 0) {
+    await update(ref(rtdb), updates);
+    console.log(`[migrateConversations] Migrated ${Object.keys(updates).length} conversations (metadata only)`);
+  }
+}
 
 export type ChatMessage = {
   id: string;
   text: string;
   senderId: string;
   senderName?: string;
-  createdAt: number; // ms epoch for UI sorting
+  createdAt: number;
 };
 
 export type Conversation = {
@@ -43,60 +99,28 @@ export type Conversation = {
   createdAt: number;
 };
 
-/**
- * Get collection reference for messages in a room
- */
-export function roomCollection(roomId: string) {
-  return collection(db, 'rooms', roomId, 'messages');
+// Converters
+function snapshotToConversation(key: string, data: any): Conversation {
+  return {
+    id: key,
+    customerId: data.customerId,
+    customerName: data.customerName,
+    vendorId: data.vendorId,
+    vendorName: data.vendorName,
+    partRequestId: data.partRequestId,
+    partRequestSummary: data.partRequestSummary,
+    lastMessage: data.lastMessage || '',
+    lastMessageAt: data.lastMessageAt || Date.now(),
+    unreadByCustomer: data.unreadByCustomer || 0,
+    unreadByVendor: data.unreadByVendor || 0,
+    customerPushToken: data.customerPushToken,
+    vendorPushToken: data.vendorPushToken,
+    createdAt: data.createdAt || Date.now(),
+  };
 }
 
 /**
- * Get collection reference for messages in a conversation
- */
-export function conversationMessagesCollection(conversationId: string) {
-  return collection(db, 'conversations', conversationId, 'messages');
-}
-
-/**
- * Subscribe to messages in a room (legacy support)
- */
-export function subscribeToRoom(roomId: string, cb: (messages: ChatMessage[]) => void) {
-  const q = query(roomCollection(roomId), orderBy('createdAt', 'desc'));
-  return onSnapshot(q, (snap) => {
-    const items: ChatMessage[] = snap.docs.map((d) => {
-      const data: any = d.data();
-      const ts = data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now();
-      return {
-        id: d.id,
-        text: data.text ?? '',
-        senderId: data.senderId ?? 'other',
-        senderName: data.senderName,
-        createdAt: ts,
-      };
-    });
-    cb(items);
-  });
-}
-
-/**
- * Send a message to a room (legacy support)
- */
-export async function sendToRoom(roomId: string, senderId: string, text: string) {
-  const trimmed = text.trim();
-  if (!trimmed) return;
-  await addDoc(roomCollection(roomId), {
-    text: trimmed,
-    senderId,
-    createdAt: serverTimestamp(),
-  });
-}
-
-// ========================
-// NEW CONVERSATION SYSTEM
-// ========================
-
-/**
- * Create a new conversation between customer and vendor
+ * Create a new conversation (Check existing first)
  */
 export async function createConversation(data: {
   customerId: string;
@@ -106,37 +130,57 @@ export async function createConversation(data: {
   partRequestId?: string;
   partRequestSummary?: string;
 }): Promise<string> {
-  // Check if conversation already exists between these users (SINGLE CHAT THREAD ENFORCEMENT)
-  const q = query(
-    collection(db, 'conversations'),
-    where('customerId', '==', data.customerId),
-    where('vendorId', '==', data.vendorId)
-  );
-  const snap = await getDocs(q);
+  console.log('[createConversation] START', data);
+  // 1. Query by customerId
+  const conversationsRef = ref(rtdb, 'conversations');
+  const q = query(conversationsRef, orderByChild('customerId'), equalTo(data.customerId));
 
-  if (!snap.empty) {
-    const existingDoc = snap.docs[0];
+  console.log('[createConversation] Querying RTDB...');
+  const snapshot = await get(q);
+  console.log('[createConversation] Query complete. Exists:', snapshot.exists());
+  let foundId: string | null = null;
 
-    // Add system message about new request
+  if (snapshot.exists()) {
+    snapshot.forEach((child) => {
+      const val = child.val();
+      // Client-side filter for vendorId matching
+      if (val.vendorId === data.vendorId) {
+        foundId = child.key;
+      }
+    });
+  }
+
+  if (foundId) {
+    console.log('[createConversation] Found existing:', foundId);
+    // Update existing conversation
+    const updates: any = {};
     if (data.partRequestSummary) {
-      await addDoc(collection(db, 'conversations', existingDoc.id, 'messages'), {
+      // Add system message
+      const msgsRef = ref(rtdb, `messages/${foundId}`);
+      const newMsgRef = push(msgsRef);
+      await set(newMsgRef, {
         text: `>>> طلب جديد: ${data.partRequestSummary}`,
         senderId: 'system',
         createdAt: serverTimestamp(),
       });
 
-      await updateDoc(doc(db, 'conversations', existingDoc.id), {
-        lastMessage: `طلب جديد: ${data.partRequestSummary}`,
-        lastMessageAt: serverTimestamp(),
-        unreadByVendor: increment(1),
-        partRequestId: data.partRequestId // Update context to latest request
-      });
-    }
+      updates[`conversations/${foundId}/lastMessage`] = `طلب جديد: ${data.partRequestSummary}`;
+      updates[`conversations/${foundId}/lastMessageAt`] = serverTimestamp();
 
-    return existingDoc.id;
+      // Increment unread by vendor
+      const currentSnap = await get(ref(rtdb, `conversations/${foundId}`));
+      const currentData = currentSnap.val();
+      updates[`conversations/${foundId}/unreadByVendor`] = (currentData.unreadByVendor || 0) + 1;
+      updates[`conversations/${foundId}/partRequestId`] = data.partRequestId;
+    }
+    await update(ref(rtdb), updates);
+    return foundId;
   }
 
-  const conversationRef = await addDoc(collection(db, 'conversations'), {
+  console.log('[createConversation] Creating NEW conversation');
+  // Create New Conversation
+  const newConvRef = push(conversationsRef);
+  await set(newConvRef, {
     customerId: data.customerId,
     customerName: data.customerName,
     vendorId: data.vendorId,
@@ -146,172 +190,81 @@ export async function createConversation(data: {
     lastMessage: data.partRequestSummary ? `طلب جديد: ${data.partRequestSummary}` : '',
     lastMessageAt: serverTimestamp(),
     unreadByCustomer: 0,
-    unreadByVendor: 1, // New request is unread by vendor
+    unreadByVendor: 1,
     createdAt: serverTimestamp(),
   });
+  console.log('[createConversation] Created new:', newConvRef.key);
 
-  return conversationRef.id;
+  return newConvRef.key!;
 }
 
 /**
- * Get conversation by customer and vendor (Single Chat Thread)
- */
-export async function getConversationByPair(customerId: string, vendorId: string): Promise<Conversation | null> {
-  const q = query(
-    collection(db, 'conversations'),
-    where('customerId', '==', customerId),
-    where('vendorId', '==', vendorId)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  return docToConversation(snap.docs[0]);
-}
-
-/**
- * Get conversation by part request and vendor
- */
-async function getConversationByRequest(partRequestId: string, vendorId: string): Promise<Conversation | null> {
-  const q = query(
-    collection(db, 'conversations'),
-    where('partRequestId', '==', partRequestId),
-    where('vendorId', '==', vendorId)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const doc = snap.docs[0];
-  return docToConversation(doc);
-}
-
-/**
- * Convert Firestore doc to Conversation object
- */
-function docToConversation(d: any): Conversation {
-  const data = d.data();
-  return {
-    id: d.id,
-    customerId: data.customerId,
-    customerName: data.customerName,
-    vendorId: data.vendorId,
-    vendorName: data.vendorName,
-    partRequestId: data.partRequestId,
-    partRequestSummary: data.partRequestSummary,
-    lastMessage: data.lastMessage || '',
-    lastMessageAt: data.lastMessageAt?.toMillis?.() || Date.now(),
-    unreadByCustomer: data.unreadByCustomer || 0,
-    unreadByVendor: data.unreadByVendor || 0,
-    customerPushToken: data.customerPushToken,
-    vendorPushToken: data.vendorPushToken,
-    createdAt: data.createdAt?.toMillis?.() || Date.now(),
-  };
-}
-
-/**
- * Subscribe to all conversations for a customer
- */
-export function subscribeToCustomerConversations(
-  customerId: string,
-  callback: (conversations: Conversation[]) => void
-) {
-  const q = query(
-    collection(db, 'conversations'),
-    where('customerId', '==', customerId)
-    // orderBy('lastMessageAt', 'desc') // Removed to avoid index requirement
-  );
-
-  return onSnapshot(q, (snap) => {
-    const conversations = snap.docs.map(docToConversation);
-    // Sort client-side
-    conversations.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
-    callback(conversations);
-  });
-}
-
-/**
- * Subscribe to all conversations for a vendor
+ * Subscribe to Vendor Conversations
  */
 export function subscribeToVendorConversations(
   vendorId: string,
   callback: (conversations: Conversation[]) => void
 ) {
-  const q = query(
-    collection(db, 'conversations'),
-    where('vendorId', '==', vendorId)
-    // orderBy('lastMessageAt', 'desc') // Removed to avoid index requirement
-  );
+  const q = query(ref(rtdb, 'conversations'), orderByChild('vendorId'), equalTo(vendorId));
 
-  return onSnapshot(q, (snap) => {
-    const conversations = snap.docs.map(docToConversation);
-    // Sort client-side
-    conversations.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
-    callback(conversations);
+  return onValue(q, (snapshot) => {
+    const items: Conversation[] = [];
+    snapshot.forEach((child) => {
+      items.push(snapshotToConversation(child.key!, child.val()));
+    });
+    items.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    callback(items);
   });
 }
 
 /**
- * Subscribe to messages in a conversation
+ * Subscribe to Customer Conversations
+ */
+export function subscribeToCustomerConversations(
+  customerId: string,
+  callback: (conversations: Conversation[]) => void
+) {
+  const q = query(ref(rtdb, 'conversations'), orderByChild('customerId'), equalTo(customerId));
+
+  return onValue(q, (snapshot) => {
+    const items: Conversation[] = [];
+    snapshot.forEach((child) => {
+      items.push(snapshotToConversation(child.key!, child.val()));
+    });
+    items.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    callback(items);
+  });
+}
+
+/**
+ * Subscribe to Messages
  */
 export function subscribeToConversation(
   conversationId: string,
   callback: (messages: ChatMessage[]) => void
 ) {
-  const q = query(
-    conversationMessagesCollection(conversationId),
-    orderBy('createdAt', 'desc')
-  );
+  const q = query(ref(rtdb, `messages/${conversationId}`), orderByChild('createdAt'));
 
-  return onSnapshot(q, (snap) => {
-    const messages: ChatMessage[] = snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        text: data.text ?? '',
-        senderId: data.senderId ?? 'other',
-        senderName: data.senderName,
-        createdAt: data.createdAt?.toMillis?.() || Date.now(),
-      };
+  return onValue(q, (snapshot) => {
+    const items: ChatMessage[] = [];
+    snapshot.forEach((child) => {
+      const val = child.val();
+      items.push({
+        id: child.key!,
+        text: val.text,
+        senderId: val.senderId,
+        senderName: val.senderName,
+        createdAt: val.createdAt || Date.now()
+      });
     });
-    callback(messages);
+    // RTDB returns ascending by default; reverse for UI usually
+    items.reverse();
+    callback(items);
   });
 }
 
 /**
- * Mark conversation as read AND update push token
- */
-export async function markConversationRead(
-  conversationId: string,
-  role: 'customer' | 'vendor'
-): Promise<void> {
-  const conversationRef = doc(db, 'conversations', conversationId);
-  const field = role === 'customer' ? 'unreadByCustomer' : 'unreadByVendor';
-
-  // Also update the push token while we are here to ensure deliverability
-  const updateData: any = { [field]: 0 };
-
-  try {
-    if (role === 'customer') {
-      const { getCustomerProfile } = require('./customers');
-      const { auth } = require('@/app/firebase');
-      if (auth.currentUser) {
-        const profile = await getCustomerProfile(auth.currentUser.uid);
-        if (profile?.pushToken) updateData.customerPushToken = profile.pushToken;
-      }
-    } else {
-      const { getVendorProfile } = require('./vendors');
-      const { auth } = require('@/app/firebase');
-      if (auth.currentUser) {
-        const profile = await getVendorProfile(auth.currentUser.uid);
-        if (profile?.pushToken) updateData.vendorPushToken = profile.pushToken;
-      }
-    }
-  } catch (e) {
-    console.warn('Failed to refresh token on read', e);
-  }
-
-  await updateDoc(conversationRef, updateData);
-}
-
-/**
- * Send a message to a conversation
+ * Send Message
  */
 export async function sendMessage(
   conversationId: string,
@@ -319,79 +272,120 @@ export async function sendMessage(
   senderName: string,
   text: string,
   senderRole: 'customer' | 'vendor'
-): Promise<void> {
+) {
   const trimmed = text.trim();
   if (!trimmed) return;
 
-  // Add message
-  await addDoc(conversationMessagesCollection(conversationId), {
+  // 1. Push message
+  const msgsRef = ref(rtdb, `messages/${conversationId}`);
+  await push(msgsRef, {
     text: trimmed,
     senderId,
     senderName,
     createdAt: serverTimestamp(),
   });
 
-  // Update conversation metadata
-  const conversationRef = doc(db, 'conversations', conversationId);
-  const updateData: any = {
+  // 2. Update Conversation
+  const convRef = ref(rtdb, `conversations/${conversationId}`);
+  const snap = await get(convRef);
+  if (!snap.exists()) return;
+  const convData = snap.val();
+
+  const updates: any = {
     lastMessage: trimmed,
     lastMessageAt: serverTimestamp(),
   };
 
-  // Increment unread count for the other party
   if (senderRole === 'customer') {
-    updateData.unreadByVendor = increment(1);
+    updates.unreadByVendor = (convData.unreadByVendor || 0) + 1;
   } else {
-    updateData.unreadByCustomer = increment(1);
+    updates.unreadByCustomer = (convData.unreadByCustomer || 0) + 1;
   }
 
-  await updateDoc(conversationRef, updateData);
+  await update(convRef, updates);
 
-  // Send Push Notification to Recipient
+  // 3. Push Notification
   try {
-    const conversationSnap = await getDoc(conversationRef);
-    if (conversationSnap.exists()) {
-      const convData = conversationSnap.data();
-      let recipientToken: string | undefined;
+    let recipientToken: string | undefined;
+    let recipientId: string | undefined;
 
-      console.log(`[DEBUG] Sending msg. Role: ${senderRole}. ConvID: ${conversationId}`);
+    if (senderRole === 'customer') {
+      const vendor = await getVendorProfile(convData.vendorId);
+      recipientToken = vendor?.pushToken;
+      recipientId = convData.vendorId;
+    } else {
+      const customer = await getCustomerProfile(convData.customerId);
+      recipientToken = customer?.pushToken;
+      recipientId = convData.customerId;
+    }
 
-      if (senderRole === 'customer') {
-        // Force fetch fresh profile to ensure token is valid
-        console.log(`[DEBUG] Fetching fresh Vendor Profile for ${convData.vendorId}...`);
-        const vendor = await getVendorProfile(convData.vendorId);
-        recipientToken = vendor?.pushToken;
-      } else {
-        // Force fetch fresh profile to ensure token is valid
-        console.log(`[DEBUG] Fetching fresh Customer Profile for ${convData.customerId}...`);
-        const customer = await getCustomerProfile(convData.customerId);
-        recipientToken = customer?.pushToken;
-      }
-
-      console.log(`[DEBUG] Recipient Token: ${recipientToken}`);
-
-      if (recipientToken) {
-        await sendPushNotification(
-          recipientToken,
-          senderName,
-          trimmed,
-          { conversationId }
-        );
-      } else {
-        console.warn('No push token found for recipient');
-      }
+    if (recipientToken) {
+      await sendPushNotification(
+        recipientToken,
+        senderName,
+        trimmed,
+        { conversationId },
+        recipientId // userId for persistence
+      );
     }
   } catch (e) {
-    console.error('Failed to send chat push notification', e);
+    console.error('Failed to send push', e);
   }
 }
 
 /**
- * Get a single conversation by ID
+ * Mark Read
  */
-export async function getConversation(conversationId: string): Promise<Conversation | null> {
-  const ref = doc(db, 'conversations', conversationId);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return null;
-  return docToConversation(snap);
+export async function markConversationRead(
+  conversationId: string,
+  role: 'customer' | 'vendor'
+) {
+  const field = role === 'customer' ? 'unreadByCustomer' : 'unreadByVendor';
+  const updates: any = { [field]: 0 };
+  await update(ref(rtdb, `conversations/${conversationId}`), updates);
+}
+
+/**
+ * Legacy Room System - Subscribe to a room's messages
+ */
+export function subscribeToRoom(
+  roomId: string,
+  callback: (messages: ChatMessage[]) => void
+) {
+  const q = query(ref(rtdb, `rooms/${roomId}/messages`), orderByChild('createdAt'));
+
+  return onValue(q, (snapshot) => {
+    const items: ChatMessage[] = [];
+    snapshot.forEach((child) => {
+      const val = child.val();
+      items.push({
+        id: child.key!,
+        text: val.text,
+        senderId: val.senderId,
+        senderName: val.senderName,
+        createdAt: val.createdAt || Date.now()
+      });
+    });
+    items.reverse();
+    callback(items);
+  });
+}
+
+/**
+ * Legacy Room System - Send message to a room
+ */
+export async function sendToRoom(
+  roomId: string,
+  senderId: string,
+  text: string
+) {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+
+  const msgsRef = ref(rtdb, `rooms/${roomId}/messages`);
+  await push(msgsRef, {
+    text: trimmed,
+    senderId,
+    createdAt: serverTimestamp(),
+  });
 }

@@ -15,12 +15,14 @@ const { getReactNativePersistence } = require('firebase/auth') as any;
 
 // Firebase config from environment variables (required)
 const firebaseConfig: FirebaseOptions = {
-  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  apiKey: "AIzaSyDNDk-1PWr548Q0W9BNEkKrTK2SnPvlsQE",
+  authDomain: "jackly-128a8.firebaseapp.com",
+  databaseURL: "https://jackly-128a8-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "jackly-128a8",
+  storageBucket: "jackly-128a8.firebasestorage.app",
+  messagingSenderId: "1037317786372",
+  appId: "1:1037317786372:web:6b8862cd6609876161de51",
+  measurementId: "G-ENXD2BZREF"
 } as FirebaseOptions;
 
 // Validate required config
@@ -46,8 +48,12 @@ const getDb = (appInstance: FirebaseApp) => {
   }
 };
 
+import { getDatabase } from 'firebase/database';
+
 export const db = getDb(app);
 export const storage = getStorage(app);
+export const rtdb = getDatabase(app);
+
 export const auth = ((): import('firebase/auth').Auth => {
   try {
     return initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
